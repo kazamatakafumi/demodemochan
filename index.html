@@ -167,6 +167,26 @@
   }
   #voiceBtn:active { transform:translateY(2px); box-shadow:0 1px 0 #2a1a1e; }
 
+  #topBar {
+    position:absolute; top:calc(14px + clamp(26px,6vw,40px) + 26px);
+    left:0; right:0; display:flex; justify-content:center; gap:14px; z-index:20;
+  }
+  .iconBtn {
+    width:52px; height:52px; border-radius:50%;
+    background:#fffaf5; border:3px solid #2a1a1e;
+    font-size:26px; line-height:1; cursor:pointer;
+    box-shadow:0 3px 0 #2a1a1e;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .iconBtn:active { transform:translateY(2px); box-shadow:0 1px 0 #2a1a1e; }
+  .iconBtn:disabled { opacity:.45; cursor:default; }
+
+  .fallItem {
+    position:absolute; font-size:40px; z-index:8; pointer-events:none;
+    transform:translate(-50%,-50%);
+    will-change:left,top;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .puff { animation:none; opacity:0; }
     #p-body,#p-head,#p-tail,#p-ironarm,#p-freearm,
@@ -197,6 +217,13 @@
 
 <div id="bubble"></div>
 <button id="voiceBtn">🔊 こえ ON</button>
+
+<div id="topBar">
+  <button class="iconBtn" id="btnFeed" title="ごはんをあげる">🐟</button>
+  <button class="iconBtn" id="btnBall" title="ボールであそぶ">🎾</button>
+  <button class="iconBtn" id="btnPet"  title="なでる">🖐</button>
+  <button class="iconBtn" id="btnTalk" title="はなしかける">💬</button>
+</div>
 
 <script>
 const META = {"head": {"x0": 102, "y0": 0, "x1": 579, "y1": 438, "w": 477, "h": 438}, "iron_arm": {"x0": 426, "y0": 295, "x1": 852, "y1": 633, "w": 426, "h": 338}, "free_arm": {"x0": 15, "y0": 580, "x1": 185, "y1": 700, "w": 170, "h": 120}, "body": {"x0": 153, "y0": 320, "x1": 613, "y1": 717, "w": 460, "h": 397}, "tail": {"x0": 511, "y0": 464, "x1": 852, "y1": 844, "w": 341, "h": 380}, "r_leg": {"x0": 323, "y0": 655, "x1": 511, "y1": 844, "w": 188, "h": 189}, "l_leg": {"x0": 170, "y0": 655, "x1": 357, "y1": 844, "w": 187, "h": 189}}; // {name:{x0,y0,x1,y1,w,h}}
@@ -250,7 +277,14 @@ const EXCUSES = {
   shake:     ['やめ…でもやめてほしくないかも…いやウソ','だってアイロン落ちちゃうでしょ！','チッ…ゆらさないでよ…','でも別に楽しくないもん…ぜんぜん…'],
   stretch:   ['のび…でものびたくてのびてるんじゃないもん','だってゴムじゃないんだけど！？','チッ…ちぎれたらどうすんの…','でも意外とのびるもん…じゃなくて！'],
   drop:      ['いたっ…でも痛くないもん…','だって落としたのそっちだもん…','チッ…絆創膏増えるじゃん…','でも…ちょっとだけ痛かったかも…'],
-  tap:       ['なに…でも用事ないんだけど…','だって触られる筋合いないもん','チッ','でもでもだってちゃんに何か用？']
+  tap:       ['なに…でも用事ないんだけど…','だって触られる筋合いないもん','チッ','でもでもだってちゃんに何か用？'],
+  feed:      ['べ、別においしくないし…もう一個','でも…お腹すいてないもん…（もぐもぐ）','だって残したらもったいないでしょ','チッ…もっとちょうだい','でもでも、これくらいなら食べてあげてもいいけど'],
+  feedSee:   ['ん？…でも別に気になってないし','だって落ちてきたから見ただけだもん','チッ…なにこれ…（そわそわ）'],
+  pet:       ['な、なでられても…別にうれしくないし','だって毛が乱れるからやめてほしいだけ','チッ…もうちょっとだけならいいけど','でも…気持ちいいとか思ってないから','だってくすぐったいだけだもん…'],
+  play:      ['べつに遊びたいわけじゃないもん…','だって暇だったから付き合ってあげるだけ','チッ…本気出してないから','でもでも、次はもっと本気出すもん'],
+  ballSee:   ['なにこれ…でも別に興味ないし','だってボールとか子どもっぽいもん…（ガン見）','チッ…転がってきただけでしょ'],
+  ballHit:   ['えいっ…じゃなくて、当たっただけだもん','だって邪魔だったから蹴っただけ','チッ！勝手に跳ねないでよ！','でもでも、今のは本気じゃないもん'],
+  talk:      ['なに？別に話すことないけど','だって今アイロン中だから忙しいの','チッ…用件だけ言ってよ','でも…ちょっとくらいなら聞いてあげる','べつに構ってほしいわけじゃないもん']
 };
 
 const ZONES = [
@@ -416,6 +450,213 @@ async function dropFall(){
   }
   sx = sy = 1; render(); busy = false;
 }
+
+/* ---------- 落下アイテム物理 ---------- */
+function catBottomY(){ return pos.y + cat.offsetHeight/2 - 8; }
+function catCenterX(){ return pos.x; }
+
+function spawnItem(emoji, x){
+  const el = document.createElement('div');
+  el.className = 'fallItem';
+  el.textContent = emoji;
+  el.style.left = x + 'px';
+  el.style.top = '-40px';
+  document.body.appendChild(el);
+  return el;
+}
+
+// 歩いて target x まで移動（歩行サイクル付き）
+async function walkTo(targetX){
+  const dir = targetX > pos.x ? 1 : -1;
+  stage.classList.toggle('mirror', dir === -1);
+  stage.classList.add('walking');
+  const startX = pos.x;
+  const dist = Math.abs(targetX - startX);
+  const dur = Math.max(300, dist * 3);
+  await animate(dur, k=>{
+    pos.x = startX + (targetX - startX) * k;
+  });
+  stage.classList.remove('walking');
+  render();
+}
+
+/* ごはん：上から落ちてくる → 猫が気づく → 歩いて食べにいく */
+async function feedDrop(){
+  if(busy) return;
+  busy = true;
+  const btn = document.getElementById('btnFeed');
+  btn.disabled = true;
+
+  // 猫から少し離れた位置に落とす
+  const side = Math.random() < 0.5 ? -1 : 1;
+  const foodX = Math.max(60, Math.min(innerWidth-60,
+    pos.x + side * (120 + Math.random()*120)));
+  const item = spawnItem(['🐟','🍙','🍗','🍰'][Math.floor(Math.random()*4)], foodX);
+  const floorY = catBottomY();
+
+  // 落下（重力）
+  let y = -40, vy = 0;
+  await new Promise(res=>{
+    function step(){
+      vy += 0.9;
+      y += vy;
+      if(y >= floorY){
+        y = floorY;
+        item.style.top = y + 'px';
+        res();
+        return;
+      }
+      item.style.top = y + 'px';
+      requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  });
+  // 着地バウンス（ちいさく）
+  item.style.transition = 'transform .15s';
+  item.style.transform = 'translate(-50%,-50%) scaleY(.7)';
+  setTimeout(()=>{ item.style.transform = 'translate(-50%,-50%)'; }, 150);
+
+  // 猫が気づく
+  excuse('feedSee');
+  await animate(400, k=>{
+    extraRot = Math.sin(k*Math.PI*2)*3;
+  });
+  extraRot = 0;
+
+  // 歩いて近づく
+  const approachX = foodX - Math.sign(foodX - pos.x) * 70;
+  await walkTo(approachX);
+
+  // 食べる（前かがみ → もぐもぐ）
+  await animate(250, k=>{ extraRot = Math.sign(foodX-pos.x)*8*k; sy = 1-0.06*k; });
+  await new Promise(res=>setTimeout(res, 350));
+  item.style.transition = 'opacity .3s, transform .3s';
+  item.style.opacity = '0';
+  item.style.transform = 'translate(-50%,-50%) scale(.3)';
+  await animate(300, k=>{
+    extraRot = Math.sign(foodX-pos.x)*8*(1-k); sy = 1-0.06*(1-k);
+    bob = -Math.sin(k*Math.PI*3)*4;
+  });
+  extraRot = 0; sy = 1; bob = 0; render();
+  setTimeout(()=>item.remove(), 400);
+  excuse('feed');
+  btn.disabled = false;
+  busy = false;
+}
+
+/* ボール：上から落ちて跳ねる → 猫が反応 → 近づいて蹴り返す */
+async function ballDrop(){
+  if(busy) return;
+  busy = true;
+  const btn = document.getElementById('btnBall');
+  btn.disabled = true;
+
+  const ballX0 = 60 + Math.random() * (innerWidth - 120);
+  const ball = spawnItem('🎾', ballX0);
+  const floorY = catBottomY();
+
+  // 物理：重力＋バウンド（減衰）＋横移動＋壁反射
+  let x = ballX0, y = -40;
+  let vx = (Math.random()-0.5) * 6, vy = 0;
+  let bounces = 0;
+  let noticed = false;
+
+  await new Promise(res=>{
+    function step(){
+      vy += 0.85;
+      x += vx; y += vy;
+      if(x < 40){ x = 40; vx = -vx*0.8; }
+      if(x > innerWidth-40){ x = innerWidth-40; vx = -vx*0.8; }
+      if(y >= floorY){
+        y = floorY;
+        vy = -vy * 0.62;   // 反発
+        vx *= 0.9;
+        bounces++;
+        if(!noticed){
+          noticed = true;
+          excuse('ballSee');
+          // 猫がボールの方を向いてぴょこっとする
+          stage.classList.toggle('mirror', x < pos.x);
+          animate(300, k=>{ bob = -Math.sin(k*Math.PI)*20; });
+        }
+        if(bounces >= 5 || Math.abs(vy) < 2){
+          item_rest();
+          return;
+        }
+      }
+      ball.style.left = x + 'px';
+      ball.style.top = y + 'px';
+      requestAnimationFrame(step);
+    }
+    function item_rest(){
+      ball.style.left = x + 'px';
+      ball.style.top = floorY + 'px';
+      res();
+    }
+    requestAnimationFrame(step);
+  });
+
+  // 猫がボールへ歩いていく
+  const approachX = x - Math.sign(x - pos.x) * 60;
+  await walkTo(approachX);
+
+  // 蹴る！（ボールが飛んでいく）
+  excuse('ballHit');
+  const kickDir = Math.sign(x - pos.x) || 1;
+  await animate(200, k=>{ extraRot = -kickDir*10*Math.sin(k*Math.PI); });
+  extraRot = 0;
+
+  let kvx = kickDir * (7 + Math.random()*5), kvy = -13;
+  let kx = x, ky = floorY;
+  await new Promise(res=>{
+    let kb = 0;
+    function step(){
+      kvy += 0.85;
+      kx += kvx; ky += kvy;
+      if(kx < 40){ kx = 40; kvx = -kvx*0.8; }
+      if(kx > innerWidth-40){ kx = innerWidth-40; kvx = -kvx*0.8; }
+      if(ky >= floorY){
+        ky = floorY; kvy = -kvy*0.6; kvx *= 0.9; kb++;
+        if(kb >= 4){ res(); return; }
+      }
+      ball.style.left = kx + 'px';
+      ball.style.top = ky + 'px';
+      requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  });
+
+  // ボール消える
+  ball.style.transition = 'opacity .5s';
+  ball.style.opacity = '0';
+  setTimeout(()=>ball.remove(), 600);
+  btn.disabled = false;
+  busy = false;
+}
+
+async function petCat(){
+  if(busy) return;
+  busy = true;
+  excuse('pet');
+  puffAt();
+  await animate(650, k=>{
+    extraRot = Math.sin(k*Math.PI*5)*6*(1-k);
+    sy = 1 + 0.03*Math.sin(k*Math.PI*5)*(1-k);
+  });
+  extraRot = 0; sy = 1; render();
+  busy = false;
+}
+
+async function talkToCat(){
+  if(busy) return;
+  excuse('talk');
+  puffAt();
+}
+
+document.getElementById('btnFeed').addEventListener('click', feedDrop);
+document.getElementById('btnBall').addEventListener('click', ballDrop);
+document.getElementById('btnPet').addEventListener('click', petCat);
+document.getElementById('btnTalk').addEventListener('click', talkToCat);
 
 let drag = null;
 cat.addEventListener('pointerdown', e=>{
